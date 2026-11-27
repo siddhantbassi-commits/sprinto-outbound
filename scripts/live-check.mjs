@@ -18,9 +18,16 @@ const note = (ok, what, detail = "") => {
   if (!ok) failures.push(what + (detail ? ` (${detail})` : ""));
 };
 
+// A slow or busy machine can make one request stall without anything being wrong with the app, so a request that times out or
+// loses its connection is tried once more before it counts as a problem. A wrong answer (a 404 or 500) is never retried.
 const get = async (path, init = {}) => {
-  const res = await fetch(BASE + path, { redirect: "follow", headers: { cookie: COOKIE, accept: "text/html,*/*" }, signal: AbortSignal.timeout(30_000), ...init });
-  return res;
+  const once = () => fetch(BASE + path, { redirect: "follow", headers: { cookie: COOKIE, accept: "text/html,*/*" }, signal: AbortSignal.timeout(30_000), ...init });
+  try {
+    return await once();
+  } catch {
+    await new Promise((r) => setTimeout(r, 2_000));
+    return await once();
+  }
 };
 
 const hrefsIn = (html) => [...html.matchAll(/href="(\/[^"#]*)/g)].map((m) => m[1].replace(/&amp;/g, "&")).filter((h) => !h.startsWith("//"));
